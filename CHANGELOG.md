@@ -25,9 +25,11 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
 - A caption that's too long now says by how many characters before you send it.
 - Animated emoji statuses beside names play twice, then rest, instead of playing on and on, which saves battery. They
   play again when they come back on screen, when you open the list or the chat again and when the status changes.
+- The bar you search a chat with now floats like the message bar and takes its exact place.
 - While you hold the button to record a voice or video message, it grows and moves with your voice, and the message bar
   shows the live waveform. "Slide to cancel" and the lock are now above the bar.
 - Topics in groups open faster: their messages start loading as you tap the topic, and come in one step instead of two.
+  Messages that are already on your phone show at once, without waiting for the connection.
 
 ### Fixed
 
@@ -39,6 +41,11 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
   The tabs in Saved Messages, in a profile's shared media and in a message's reactions are fixed too.
 - Photos, videos and files you picked, or a photo you take with the camera, are no longer lost when Android closes
   Pingogram in the background, and a chat opened from the chat list or a notification is still where you left it.
+- Turning the phone or resizing the window, when that puts the chat beside the chat list or back over it, no longer loses
+  what you were doing in the chat: the photos you picked, a poll you were writing, an open topic. A voice or video
+  message you were recording waits for you to send or delete it.
+- A back swipe that starts on the record button no longer switches it between voice and video messages, asks for the
+  camera or sends what it recorded.
 - A photo whose edits couldn't be applied stays marked and unsent after Android closes Pingogram in the background, also
   when the edits themselves are lost.
 - Pingogram no longer crashes when a screen reader or another accessibility service is on and a message has dozens of
@@ -47,12 +54,16 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
   is showing.
 - A chat no longer keeps loading forever when you open it or come back to it after a while, from another app or another
   chat. It shows the messages you were reading at once and stays where you were, in groups, topics and comments too.
+- Closing the search in a chat no longer opens the keyboard again if you had started a reply before. With TalkBack, it
+  now takes you back to the message field.
 - TalkBack no longer offers "Send without sound" and the other ways to send while the send button is off.
 - The comments of a post you haven't read yet open at the start: the post at the top, the first comments below it.
 - When a chat's messages don't load because the connection is stuck, opening the chat again asks for them anew instead of
   waiting for the old request.
 - A chat you scrolled up a little opens again exactly where you left it, not at the newest message. The same when you
   close a post's comments: the channel is where it was.
+- When the account on screen changes while Android has Pingogram closed in the background, for example because you logged
+  it out from another device, the app opens at the other account's chat list, no longer at a chat of the one before.
 - Very wide and very tall GIFs are no longer squeezed while they play in a chat: they are cut at the edges like their
   still picture.
 - Photos in long channel posts are sharp on tablets and in landscape; they were loaded too small for the wide
@@ -64,6 +75,10 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
 - After you miss many messages in a group or channel, the newest one no longer shows right under old ones, as if nothing
   were missing. The messages between load as you scroll down, in topics and comments too.
 - A chat opened further back no longer skips messages when you reach the bottom before the next ones have loaded.
+- The privacy screen now also hides polls, checklists and long channel posts with headings. Until you tap one, it
+  can't be voted in, ticked or opened, and screen readers don't read it.
+- The privacy screen blurs text much more strongly, and large text more still. Before, words could still be read
+  through it.
 
 ## [2.9.0] - 2026-12-25
 

@@ -89,7 +89,8 @@ Composable ──events──▶ ViewModel ──▶ UseCase / Repository ──
   slot). Each account also keeps whether TDLib last reported it signed in (`SignInHint`, a file per slot in
   `noBackupFilesDir`, `sign_in`, `sign_in_1`…; in no backup), written when that changes and deleted with the slot, for
   the next start's first frame (`docs/adr/0050-start-from-the-last-known-sign-in-state.md`). Switching saves the shown slot; `MainActivity` then opens the app again in a new task
-  (`AccountRestart`), so no screen keeps the other account's repositories. `core:domain`'s
+  (`AccountRestart`), so no screen keeps the other account's repositories. What Android saved of the screens is kept
+  per account too (`LockableApp`), so an activity restored after a switch starts over. `core:domain`'s
   `DeviceAccountsRepository` (`DefaultDeviceAccountsRepository`) lists the signed-in accounts with their unread chats
   and adds, switches and leaves an account's sign-in, offered on screen as the background parts follow every account
   (`isAvailable`). The passcode lock is the app's (`DefaultAppLockRepository`, `@Singleton`):
@@ -1309,6 +1310,9 @@ Composable ──events──▶ ViewModel ──▶ UseCase / Repository ──
   navigating would take the list off the screen; it survives process death, and every way of opening a chat over the
   list sets it (`ChatOverList.open`). A width change keeps the open chat without a navigation (`HandOverOnResize`):
   narrower, the chat the detail pane showed covers the list; wider, the chat over the list moves to the detail pane.
+  Its conversation is movable content (`rememberPaneConversation`), so its view models, the topics opened in it and the
+  camera or picker it waits for move with it; both places measure with lookahead, as the app shell's
+  `SharedTransitionLayout` wraps them, which the message list needs to follow its scroll after the move.
   A notification, a conversation shortcut, a chat widget, and a share or a link
   from another app open the chat in the pane too, through the Chats entry's request (`navigateToChat` with `inPane`):
   over the list on one pane, beside it on two. When a notification's, a shortcut's, a widget's or a Direct Share's chat,
@@ -1885,7 +1889,8 @@ FR-P5 (`docs/adr/0012-camerax-and-zxing-qr-scanner.md`, `docs/adr/0013-deep-link
   below a text written by then (`AfterLeaving`). Where the same account has the chat open again (another account's can
   have the same id, `ChatPlaces.Key`), its composer takes both instead (`UnsentAttachments.composerOf`,
   `CaptionHandoff.adoptCaption`), as it saves its own text over the draft, unless its field was filled with that draft
-  while it still was the caption.
+  while it still was the caption. A field that was, and still holds exactly the caption, is emptied once Telegram took
+  the message (`CaptionHandoff.releaseCaption`).
   A photo more than 20 times as long as wide (td_api.tl `inputPhoto`'s limit) goes as such a file either way.
 - What the attach menu holds unsent (the preview's copies, the poll's photo, the camera's file) is deleted once the user
   leaves the chat, not when Android destroys its screen in the background, which clears the view model too: the saved
