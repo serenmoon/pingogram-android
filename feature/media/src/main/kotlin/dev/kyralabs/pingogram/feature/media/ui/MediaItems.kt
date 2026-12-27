@@ -9,6 +9,7 @@ import dev.kyralabs.pingogram.core.domain.model.MessageSender
 import dev.kyralabs.pingogram.core.domain.model.Photo
 import dev.kyralabs.pingogram.core.domain.model.PhotoSize
 import dev.kyralabs.pingogram.core.domain.model.User
+import dev.kyralabs.pingogram.core.domain.model.UserProfilePhoto
 import dev.kyralabs.pingogram.core.domain.model.isViewableImage
 import dev.kyralabs.pingogram.core.ui.R
 import dev.kyralabs.pingogram.core.ui.text.UiText
@@ -72,6 +73,15 @@ internal fun MessageContent.toViewerMedia(): ViewerMedia? =
     }
 
 /**
+ * This profile photo at its largest square size, in the crop every profile shows it in, so nothing moves as a sharper
+ * size takes its place; at its largest one if none is square.
+ */
+internal fun UserProfilePhoto.toViewerMedia(): ViewerMedia.Image {
+    val square = photo.sizes.filter { it.width == it.height }
+    return ViewerMedia.Image(photo, checkNotNull(largestPhotoSize(square) ?: largestPhotoSize(photo.sizes)))
+}
+
+/**
  * The one size of a picture sent as a file: its file, in the shape of its thumbnail (TDLib gives a file no size of its
  * own), as large as the viewer ever decodes ([DOCUMENT_IMAGE_SIDE] on its longer side, which the window then caps).
  */
@@ -91,6 +101,9 @@ private const val DOCUMENT_IMAGE_SIDE = 8192
 
 /** Not one of Telegram's size letters: the document's own file. */
 private const val DOCUMENT_SIZE_TYPE = "d"
+
+/** Whether this is a picture sent as a file, whose [ViewerMedia.Image.full] size is only its thumbnail's shape. */
+internal val ViewerMedia.Image.isFilePicture: Boolean get() = full.type == DOCUMENT_SIZE_TYPE
 
 /**
  * The files the viewer follows for this media: its full file, and a photo's other sizes, the largest of which on the
@@ -166,6 +179,29 @@ internal class MediaItemMapper(
                     sender = senderName(message.sender, users, chatTitles),
                     date = formatter.format(message.date, now),
                     revealed = message.id in revealed,
+                )
+            }.toImmutableList()
+    }
+
+    /**
+     * The items of a user's profile [photos], sent by the user themselves ([name]), each on the day it was added; no
+     * date for the one the profile shows until TDLib says it.
+     */
+    fun map(
+        photos: List<UserProfilePhoto>,
+        name: UiText,
+    ): ImmutableList<MediaItem> {
+        val formatter = formatter()
+        val now = clock.now()
+        return photos
+            .map { photo ->
+                MediaItem(
+                    messageId = photo.id,
+                    media = photo.toViewerMedia(),
+                    sender = name,
+                    date = if (photo.addedDate > 0) formatter.format(photo.addedDate, now) else "",
+                    caption = FormattedText("", persistentListOf()),
+                    isHidden = false,
                 )
             }.toImmutableList()
     }

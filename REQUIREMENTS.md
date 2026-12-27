@@ -184,12 +184,17 @@ for that milestone; "Should" = do if cheap; "Later" = tracked, not scheduled.
   still being sent. Writing, drafts, editing, reactions, deleting and scheduling a message stay as
   they are. Telegram counts the wait; the app never lets a message through earlier. A bot's prepared
   message is not sent to such a group either: its sheet stays and says how long to wait.
-- FR-C6 Must: Message actions on long-press, in a menu anchored to the lifted message (a bottom sheet with
-  TalkBack or in short windows): reply, copy, forward, edit, pin, delete (for me / for all), select, report,
-  save to downloads, react. Forwarding, and sharing into several chats, checks each picked chat's slow mode when
-  Send is tapped: while a group would refuse what goes (the user's wait still runs, or more than one message would
-  go, a comment counting as one and an album as one), nothing is sent to anyone and the sheet says which chat and
-  why. Where the slow mode cannot be read in time, it is sent and Telegram's own refusal shows on the message.
+- FR-C6 Must: Message actions on long-press, in a menu anchored to the lifted message (a bottom sheet with TalkBack
+  or in short windows): reply, copy, forward, edit, pin, delete (for me / for all), select, report, save to
+  downloads, react. The message's text can be copied, selected and quoted from a selection only where TDLib lets the
+  message be saved (`can_be_saved`; owner decision 2026-12-27). While the actions are open, in the menu or in the
+  bottom sheet, new messages neither move the conversation nor count as read, nor does a sponsored message count as
+  viewed (owner decision 2026-12-27). While the menu of a message taller than the screen is open, the conversation
+  scrolls with the message, and closing the menu leaves the user where they scrolled to (owner decision 2026-12-27).
+  Forwarding, and sharing into several chats, checks each picked chat's slow mode when Send is tapped: while a group
+  would refuse what goes (the user's wait still runs, or more than one message would go, a comment counting as one
+  and an album as one), nothing is sent to anyone and the sheet says which chat and why. Where the slow mode cannot
+  be read in time, it is sent and Telegram's own refusal shows on the message.
 - FR-C7 Must: Reactions picker (quick row + full grid) with Expressive spring animations.
 - FR-C8 Must: Chat header → profile; typing/online status; muted state; call buttons (later).
 - FR-C9 Should: Threads / comments, topics in forums, pinned messages bar with cycling. A thread never read opens at its
@@ -425,9 +430,19 @@ the typing status (FR-X17) and removing tracking from links (FR-X8) (owner decis
   not in backups; until the chosen time has passed since the phone began keeping it, nothing is suggested. Nothing
   acts by itself or on several chats at once. The settings go into backups.
 - FR-X25 Should: **Privacy screen** (owner decisions 2026-11-25). Privacy and security → "Privacy screen", off by
-  default, and a Quick Settings tile that turns the same switch. While it is on, message text and photos in a
-  conversation are blurred (a tonal cover below Android 12), and a tap shows one until it is scrolled away; the
-  widgets show chat names without message text. It stays on until turned off. The setting goes into backups.
+  default, and a Quick Settings tile that turns the same switch. While it is on, a conversation's
+  bubbles blur (a tonal cover below Android 12) what somebody wrote and what names a person, a place or a file:
+  message text, photos and videos, polls, checklists, a contact's name and number, a place's name, address and
+  coordinates, a file's name and picture, a song's title and performer, a voice or round video message's transcript, a
+  round video's picture, a giveaway's channels and winners, and a game's or an invoice's title. The app's own labels,
+  icons, sizes, lengths and buttons stay, and so do stickers, emoji, dice and service messages. A tap shows a message
+  until it is scrolled away, and opens nothing; a voice message or a song plays, pauses and seeks at the first tap
+  while its words stay hidden. Inside a conversation and in what opens from it, a message's words stay hidden
+  wherever they show before the user has shown that message: the pinned messages bar (its preview and its picture),
+  the strip above the message field while replying or editing, the bookmark, reminder and "Reply in another chat"
+  sheets, the bookmarks page's cards (the message's words and the bookmark's note) and Saved Messages by tag. Nothing shows them there; labels, names and buttons stay, and their taps work. Screen readers do not hear
+  hidden words. The widgets show chat names without message text. It stays on until turned off. The setting goes
+  into backups.
 - FR-X26 Should: **Listen to posts** (owner decisions 2026-11-25). Settings → Chats → "Listen to messages", on by
   default, adds "Listen" to the message menu and, in a channel with unread posts, "Listen to unread posts". Android's
   text-to-speech reads them aloud in the device's language, with a voice that needs no network connection (each

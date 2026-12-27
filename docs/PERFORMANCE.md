@@ -244,11 +244,19 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
   fill; prefetch the next page when the user is 20 items from the end, in both directions. A chat with unread
   messages opens around the first unread one (`from_message_id = last_read_inbox_message_id`,
   `offset = -30`), a jump to a message far back loads the page around it, never every page up to
-  it; the conversation shows nothing until that page is there, so it never jumps. A history holds at most 300
-  messages (six pages, `HistoryCache`'s `MAX_WINDOW_MESSAGES`): a page loaded past that drops as many from the other
-  end, which loads again as pages when the list comes back to it. The page after a page loads once the list has laid
-  the first one out (`ChatHistory.loadId`, `WindowEnd`): pages answered faster than the list draws would otherwise
-  drop the messages on screen.
+  it; the conversation shows nothing until that page is there, so it never jumps, but see the next point. A history
+  holds at most 300 messages (six pages, `HistoryCache`'s `MAX_WINDOW_MESSAGES`): a page loaded past that drops as
+  many from the other end, which loads again as pages when the list comes back to it. The page after a page loads once
+  the list has laid the first one out (`ChatHistory.loadId`, `WindowEnd`): pages answered faster than the list draws
+  would otherwise drop the messages on screen.
+- A conversation that opens at the unread divider or where the user left it, and has waited 2 s for the server, shows
+  the newest messages on the device meanwhile (`OpeningPreview`, `MessageRepository.previewNewest`), with the older
+  pages' indicator above them. TDLib's local answer has no gaps and always ends with the newest message, so what is
+  missing is older. They do not count as read, as reading the newest message reads all before it. The answer takes an
+  untouched list to its place in one step. Once the user touched it (a tap, a scroll, the keyboard, text, TalkBack's
+  focus in the list), it stays, the page around the place is dropped, and older pages lead there. After a failure they
+  stay, with "Try again" above them. A thread has nothing on the device, and a topic whose last message as the app
+  knows it is newer than those shows none either, so their loading sign stays.
 - When TDLib missed more messages of a group or channel than it catches up on, it says that the chat has no last message
   (`updateChatLastMessage` without one) and then sends only the newest one. The loaded histories of the chat, its topics
   and its threads then no longer reach the end (`HistoryChange.LastMessage`), so that message does not join old ones as
@@ -280,6 +288,8 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
   the conversation joins, history only (no `openChat`, no `viewMessages`), its local reads continued until about a
   screenful (20 messages) since TDLib's first local answer often holds one. Only it stops half-way when its caller
   leaves; any other load runs to its end once its turn has come, and not at all if every caller left before that.
+  What it brings then waits in memory for the chat to be opened again, but never takes the place of the messages of a
+  chat that is open: a jump that another one replaced leaves the list alone.
   A load that TDLib has not answered for 8 s (`HistoryLoads`' `LATE_AFTER`) is given up once another is asked for or
   waits behind it and nobody but a prefetch waits for it any more: "Try again" and a chat opened anew, which left it,
   send a new request. While someone waits for it, a page, a jump and the widget wait for their turn, so everyone gets the messages
@@ -525,7 +535,8 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
 - A lazy list that opens away from its start (the conversation at the unread divider or at a found
   message) takes its position in its first measure (`requestScrollToItem` with a negative offset, from a
   layout modifier that knows the viewport, `anchorPlacement` in `feature:chat`), then corrects by the
-  entry's measured height: it never composes and measures the newest items first and then scrolls away.
+  entry's measured height: it never composes and measures the newest items first and then scrolls away. At a new
+  width (a rotation) it corrects the same way, before that frame is drawn (`keepPlaceAtNewWidth`).
 
 ## 5. Rendering
 
@@ -550,11 +561,12 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
 - No path clips on scrolling content: the GPU clips rects and round rects analytically but turns a path into a mask
   on every draw. A group's, channel's, Saved Messages' or community's avatar photo is cut to its polygon once, off the
   main thread, and kept in Coil's memory cache as a hardware bitmap (`AvatarMask`), then drawn unclipped; circles and
-  forums' rounded squares keep their clip. Custom emoji are cut out of their text with one rect clip per glyph. A
-  media bubble is not clipped: its container is painted in its shape, and its photos, videos, GIFs and album cells,
-  whose corners differ (grouped bubbles, a square side under a header or above a caption), clip to the intersection of
-  up to three round rects with one radius each (`core:ui`'s `clipCorners`; `MediaBubbleClipTest` checks every
-  clip on screen).
+  forums' rounded squares keep their clip. The one picture in a profile's or info page's header is not cut in advance:
+  its shape morphs as the bar collapses, so it is clipped once, to that shape (`ProfileHeaderPicture`). Custom emoji
+  are cut out of their text with one rect clip per glyph. A media bubble is not clipped: its container is painted in
+  its shape, and its photos, videos, GIFs and album cells, whose corners differ (grouped bubbles, a square side under
+  a header or above a caption), clip to the intersection of up to three round rects with one radius each (`core:ui`'s
+  `clipCorners`; `MediaBubbleClipTest` checks every clip on screen).
 - Shared elements only where something moves: a media bubble sets up its side of the container transform to the media
   viewer (`sharedMediaBounds`) only once its media is asked to open (`SharedMediaShapes.opening`, before the viewer
   composes) and while a viewer's page shows it; the others only publish their corners. Its way between them clips to
@@ -624,7 +636,8 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
 
 - Auto-download defaults: Wi-Fi — photos, videos ≤ 10 MB, files ≤ 3 MB, voice and video messages; mobile — photos
   only; roaming — nothing. User-configurable per network in Settings → Data and storage, sizes with the M3 Expressive
-  slider. Offline, the last network's rules stay. Stickers, avatars and thumbnails always download (a few KB each).
+  slider. Offline, the last network's rules stay. Stickers, avatars and thumbnails always download (a few KB each),
+  and so does the big size (640 px) of the one photo in a profile's or info page's header.
 - Image sizes: request the smallest TDLib `PhotoSize` ≥ the target view size; full size only in
   the viewer.
   A photo whose box follows the bubble's width (a rich message's) is asked for at 320 dp where the box is no wider,
@@ -712,7 +725,7 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
   `ConversationScrollBenchmark`, `OpenChatBenchmark`, `CloseChatBenchmark`, `SendMessageBenchmark`,
   `OpenMediaBenchmark`, `CatchUpBenchmark`, `BookmarksScrollBenchmark`, `CallsAndStoriesBenchmark`,
   `ChatListIdleMemoryBenchmark`, `VideoStickerBenchmark` (frame timing with two video stickers playing, no budget;
-  needs two video stickers as the latest messages in Saved Messages);
+  needs two video stickers as the latest messages in Saved Messages), `MessageMenuScrollBenchmark` (below, no budget);
   generates Baseline Profiles.
   It drives `:app`'s `foss` flavor in two build types the Baseline Profile plugin adds:
   `benchmarkRelease` (R8 like `release`) for benchmarks and `nonMinifiedRelease` for profile
@@ -796,6 +809,12 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
 
   Send back the `*-benchmarkData.json` file under that folder and what `compare.py` printed. The budget is
   `sendMessageSumMs.median` ≤ 50 ms (`benchmark/budgets.json`).
+- `MessageMenuScrollBenchmark` measures the frames of a long message flung under its open menu, up to its start and back
+  down: the conversation scrolls with it (`docs/DESIGN_SYSTEM.md` §6 "Message actions"), so the blur behind the menu is
+  drawn anew in each of those frames. It sends one text of 91 lines to Saved Messages per compilation mode and deletes
+  it at the end. Read it against `ConversationScrollBenchmark`, the same list with no blur; no budget yet. Run it as
+  `SendMessageBenchmark` above, with
+  `-Pandroid.testInstrumentationRunnerArguments.class=dev.kyralabs.pingogram.benchmark.MessageMenuScrollBenchmark`.
 - The photo editor (`docs/adr/0054-photo-editor.md` §6) is measured on a 50-megapixel photo of our own, which
   `tools/benchmark/photo_editor.py` draws (8160 × 6120, about 12 MB), puts on the phone and removes again, also when a
   run fails or is stopped with Ctrl+C. In PowerShell, from the repository, with the phone unlocked:

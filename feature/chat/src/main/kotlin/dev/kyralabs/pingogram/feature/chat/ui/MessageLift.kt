@@ -4,6 +4,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -25,13 +26,18 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.transition.LocalAnimationsPaused
 import dev.kyralabs.pingogram.feature.chat.ui.privacy.PrivacyHiding
 
-/** Where the row of long-pressed message [messageId] was in the window ([bounds]) when its actions were asked for. */
+/**
+ * Where the row of long-pressed message [messageId] was in the window ([bounds]) when its actions were asked for, how
+ * far down it was pressed ([pressedAt], null for a key), and the row in its list ([row], null without one).
+ */
 @Immutable
 internal data class LiftAnchor(
     val messageId: Long,
     val bounds: Rect,
     /** Whether the privacy screen hides the message now, read as its row's changes; nothing hidden by default. */
     val privacy: () -> PrivacyHiding = { PrivacyHiding.None },
+    val pressedAt: Float? = null,
+    val row: LiftedRow? = null,
 )
 
 /**
@@ -74,22 +80,34 @@ internal class MessageLiftState(
     var takesFocus: Boolean = false
         private set
 
+    /** Finds the row at some bounds in the window in its list ([liftViewport]); null without a list. */
+    var rowAt: ((Rect) -> LiftedRow?)? = null
+
+    /**
+     * Whether a message's actions show, in the floating menu or in their sheet, from their first frame until they are
+     * gone ([HoldListUnderActions]): what the list then holds back.
+     */
+    var showsMenu by mutableStateOf(false)
+
     /** Gives the focus back to the message whose key opened the menu, once the menu is gone ([clear]). */
     private var returnFocus: (() -> Unit)? = null
 
     /**
-     * Lifts message [messageId] from [bounds], its row in the window, where the floating menu suits the window. A key
-     * or a mouse asked for it if [takesFocus]; [returnFocus], where a key did, gives the focus back to the message. Its
+     * Lifts message [messageId] from its [row] in the window, where the floating menu suits the window. A key or a
+     * mouse asked for it if [takesFocus]; [returnFocus], where a key did, gives the focus back to the message. Its
      * copy stays hidden while its row's [privacy] says so (`REQUIREMENTS.md` FR-X25).
      */
     fun lift(
         messageId: Long,
-        bounds: Rect?,
+        row: PressedRow?,
         takesFocus: Boolean = false,
         returnFocus: (() -> Unit)? = null,
         privacy: () -> PrivacyHiding = { PrivacyHiding.None },
     ) {
-        val lifted = bounds?.takeIf { canLift() }?.let { LiftAnchor(messageId, it, privacy) }
+        val lifted =
+            row?.takeIf { canLift() }?.let {
+                LiftAnchor(messageId, it.bounds, privacy, pressedAt = it.at, row = rowAt?.invoke(it.bounds))
+            }
         anchor = lifted
         this.takesFocus = lifted != null && takesFocus
         this.returnFocus = returnFocus.takeIf { lifted != null }
@@ -153,6 +171,15 @@ internal fun rememberMessageLiftState(): MessageLiftState {
             minWindowHeight = with(density) { minHeight.roundToPx() },
             showsPartMenus = true,
         )
+    }
+}
+
+/** Tells the list under them that a message's actions show, for as long as this does ([MessageLiftState.showsMenu]). */
+@Composable
+internal fun HoldListUnderActions(lift: MessageLiftState) {
+    DisposableEffect(lift) {
+        lift.showsMenu = true
+        onDispose { lift.showsMenu = false }
     }
 }
 

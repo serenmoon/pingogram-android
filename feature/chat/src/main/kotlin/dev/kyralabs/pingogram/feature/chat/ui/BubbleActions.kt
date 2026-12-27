@@ -41,7 +41,8 @@ internal fun rowActions(
 ): List<CustomAccessibilityAction> =
     customActionsWithinLimit(
         before =
-            hiding.actions(resources) + firstActions(resources, bubble, fileState, isPlaying, style, uploads, onEvent),
+            hiding.actions(resources) +
+                firstActions(resources, bubble, fileState, isPlaying, style, uploads, hiding.hidden, onEvent),
         own = ownActions(resources, bubble, hiding.hidden).map { (label, event) -> action(label, event, onEvent) },
         after =
             lastActions(resources, bubble, onEvent) +
@@ -56,7 +57,7 @@ internal fun rowActions(
 /**
  * The screen reader's first custom actions of [bubble], sending their events: [replyAction], [profileAction],
  * [forwardSourceAction], [threadAction], [shareAction], [contentActions], [messageShortcuts], opening the link preview
- * ([linkPreviewAction]), showing the original of a translated text, and the transcript's. Cancelling the [uploads]
+ * ([linkPreviewAction], unless [hidden]), showing the original of a translated text, and the transcript's. Cancelling the [uploads]
  * comes first, while there are some. The message's own buttons follow ([ownActions]), then [lastActions].
  */
 @Suppress("LongParameterList") // The bubble and the states its actions depend on, and where they send events.
@@ -67,6 +68,7 @@ private fun firstActions(
     isPlaying: Boolean,
     style: BubbleResources,
     uploads: ImmutableMap<Long, MessageUpload>,
+    hidden: Boolean,
     onEvent: (ChatEvent) -> Unit,
 ): List<CustomAccessibilityAction> {
     val fixed =
@@ -80,7 +82,8 @@ private fun firstActions(
         ) +
             contentActions(bubble, fileState, isPlaying) + suggestedPostActions(bubble.suggestedPost) +
             messageShortcuts(bubble, style.shortcuts)
-    val preview = listOfNotNull(linkPreviewAction(resources, bubble, style.onLinkClick))
+    // Not while the privacy screen hides it: "Open this link?" shows the address.
+    val preview = listOfNotNull(linkPreviewAction(resources, bubble, style.onLinkClick).takeUnless { hidden })
     val texts =
         listOfNotNull(originalTextAction(resources, bubble)) +
             transcriptActions(resources, bubble, style.canTranscribe)
@@ -105,8 +108,9 @@ internal fun ownActions(
                 ChatEvent.ToggleReaction(bubble.reactionsMessageId, chip.label)
         }
     val keyboard = bubble.keyboard?.let { botButtonActions(resources, it) }.orEmpty()
-    // A poll's, a checklist's and a rich message's are named by its words, and act on what is not shown.
-    if (hidden) return giveawayActions(resources, bubble) + keyboard + reactions
+    // A poll's, a checklist's, a giveaway's and a rich message's are named by its words and names, and act on what is
+    // not shown.
+    if (hidden) return keyboard + reactions
     val rich =
         (bubble.content as? MessageContent.RichMessage)
             ?.let { content ->
