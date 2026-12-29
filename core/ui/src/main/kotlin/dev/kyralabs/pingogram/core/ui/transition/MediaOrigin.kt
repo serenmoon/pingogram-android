@@ -37,22 +37,28 @@ import kotlin.math.max
  * flight needs them, for its bounds in the window as they are then, its corners ([shape]) and the picture it is
  * drawing (what is marked with [mediaOriginPicture] inside it). While that message's media is away
  * ([MediaFlight.away]) and has not landed, the media is not drawn here, checked in the draw phase. Without a flight in
- * the composition it does nothing. For a profile picture, [place] says where it is and [messageId] is the photo's id.
+ * the composition it does nothing.
+ *
+ * For a profile picture, [place] says where it is and [messageId] is the photo's id. Only the part of it that shows
+ * leaves and lands ([profilePictureEnd]), less what the window or a list cuts off, and what a carousel's [mask] does,
+ * in the picture's own pixels. Its [shape] may change from frame to frame, as while it is pressed.
  */
 fun Modifier.mediaOrigin(
     messageId: Long,
     shape: CornerBasedShape,
     place: MediaFlightPlace = MediaFlightPlace.Message,
-): Modifier = this then MediaOriginElement(messageId, shape, place)
+    mask: (() -> Rect)? = null,
+): Modifier = this then MediaOriginElement(messageId, shape, place, mask)
 
 private data class MediaOriginElement(
     val messageId: Long,
     val shape: CornerBasedShape,
     val place: MediaFlightPlace,
+    val mask: (() -> Rect)?,
 ) : ModifierNodeElement<MediaOriginNode>() {
-    override fun create() = MediaOriginNode(messageId, shape, place)
+    override fun create() = MediaOriginNode(messageId, shape, place, mask)
 
-    override fun update(node: MediaOriginNode) = node.update(messageId, shape, place)
+    override fun update(node: MediaOriginNode) = node.update(messageId, shape, place, mask)
 
     override fun InspectorInfo.inspectableProperties() {
         name = "mediaOrigin"
@@ -67,6 +73,7 @@ internal class MediaOriginNode(
     var messageId: Long,
     private var shape: CornerBasedShape,
     place: MediaFlightPlace = MediaFlightPlace.Message,
+    private var mask: (() -> Rect)? = null,
 ) : DelegatingNode(),
     DrawModifierNode,
     LayoutAwareModifierNode,
@@ -125,12 +132,14 @@ internal class MediaOriginNode(
         messageId: Long,
         shape: CornerBasedShape,
         place: MediaFlightPlace,
+        mask: (() -> Rect)?,
     ) {
         if (messageId != this.messageId || place != key.place) {
             this.messageId = messageId
             publishAs(MediaFlightKey(key.chatId, messageId, place), flight)
         }
         this.shape = shape
+        this.mask = mask
     }
 
     // Where it meets its flight: a node reads a composition local once it is placed, not as it attaches.
@@ -150,6 +159,7 @@ internal class MediaOriginNode(
         this.flight?.origins?.withdraw(this)
         this.key = key
         this.flight = flight
+        end = null
         flight?.origins?.publish(this)
     }
 
@@ -207,7 +217,8 @@ internal class MediaOriginNode(
      * This media as a flight's end, where it is in the window now; null while it is not laid out. A flight asks in
      * every frame, so the end is built again only when its bounds, picture, shape or density change. Attached but
      * not placed (its screen under an opaque overlay), it still answers, with the bounds it had when it last was
-     * placed: the flight asks only while its [MediaOrigins] are placed.
+     * placed: the flight asks only while its [MediaOrigins] are placed. A profile picture's is built anew each time, as
+     * its shape and what shows of it change without a word; null while nothing of it shows.
      */
     fun end(): MediaFlightEnd? {
         val placed = coordinates?.takeIf { it.isAttached }
@@ -215,6 +226,10 @@ internal class MediaOriginNode(
         val still = if (placed == null) null else picture()
         if (placed == null || at == null) {
             end = null
+        } else if (key.place.isProfile) {
+            val density = currentValueOf(LocalDensity)
+            val corners = { size: Size -> shape.flightCorners(size, density, currentValueOf(LocalLayoutDirection)) }
+            end = placed.profilePictureEnd(still, mask?.invoke(), corners)?.copy(dim = pictureDim)
         } else if (end == null || !builtFrom(placed, at, still)) {
             val size = placed.size.toSize()
             val visible = Rect(at, size)

@@ -136,6 +136,40 @@ class ProfilePictureLandingTest {
     }
 
     @Test
+    fun `opened again on its way back it goes on from where the finger let go, unlike a message's media`() {
+        assertTrue(largestStepTurningRound(MediaFlightPlace.ProfileHeader) < LARGEST_STEP, "it jumped: $frames")
+        assertEquals(MediaFlightHold.None, flight.hold)
+        assertEquals(viewer.picture.center.y, frames.last().center.y, 1f)
+
+        assertTrue(largestStepTurningRound(MediaFlightPlace.Message) > LARGEST_STEP)
+    }
+
+    @Test
+    fun `a finger that takes hold as the picture turns round keeps its own hold`() {
+        val taken = MediaFlightHold(Offset(0f, BOW), 0.9f)
+        largestStepTurningRound(MediaFlightPlace.ProfileHeader) { flight.hold = taken }
+
+        assertEquals(taken, flight.hold)
+    }
+
+    /** The farthest the picture goes in a frame when it opens again soon after the finger let it go, far down. */
+    private fun largestStepTurningRound(
+        place: MediaFlightPlace,
+        whileOpening: () -> Unit = {},
+    ): Float {
+        open(MediaFlightKey(USER, PHOTO, place))
+        flight.hold = MediaFlightHold(Offset(0f, HELD), 0.7f, scrim = 0.2f, roundness = 0.5f)
+        run {
+            launch { flight.close(specs.at(place)) }
+            repeat(2) { yield() }
+            launch { flight.open({ home }, { viewer }, specs.at(place)) }
+            repeat(2) { yield() }
+            whileOpening()
+        }
+        return frames.zipWithNext { a, b -> (b.center - a.center).getDistance() }.max()
+    }
+
+    @Test
     fun `when nothing can fly any more a new opening starts at home, not where the bow was`() {
         val key = MediaFlightKey(USER, PHOTO, MediaFlightPlace.ProfileHeader)
         var shown = true
@@ -155,6 +189,30 @@ class ProfilePictureLandingTest {
         }
 
         assertEquals(home.picture.center.x, start.center.x, DELTA)
+    }
+
+    @Test
+    fun `an open picture whose place has left the screen still follows the finger, unlike a message's media`() {
+        assertTrue(heldWithoutItsPlace(MediaFlightPlace.ProfileCarousel))
+        assertEquals(
+            viewer.picture.center.y + BOW,
+            into.visible
+                .toRect()
+                .center.y,
+            DELTA,
+        )
+
+        assertFalse(heldWithoutItsPlace(MediaFlightPlace.Message))
+    }
+
+    /** Whether the open picture has a frame while the finger holds it and its [place] is gone. */
+    private fun heldWithoutItsPlace(place: MediaFlightPlace): Boolean {
+        var shown = true
+        flight.away = MediaFlightKey(USER, PHOTO, place)
+        run { flight.open({ home.takeIf { shown } }, { viewer }, specs.at(place)) }
+        flight.hold = MediaFlightHold(Offset(0f, BOW), 1f)
+        shown = false
+        return flight.frame(into)
     }
 
     /** Opens the picture at [place] to rest, then closes it with the finger's [velocity]; [frames] are the close's. */
@@ -209,6 +267,7 @@ class ProfilePictureLandingTest {
         const val SIDEWAYS = 1500f
         const val HARD = 20_000f
         const val BOW = 10f
+        const val HELD = 250f
         const val LARGEST_STEP = 40f
         const val TURN_AT_FRAME = 12
         const val FADES_FOR_FRAMES = 6

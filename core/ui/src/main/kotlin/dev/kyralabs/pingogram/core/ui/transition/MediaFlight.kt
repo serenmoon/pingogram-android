@@ -182,7 +182,7 @@ class MediaFlight {
         this.bubble = bubble
         this.viewer = viewer
         reached = false
-        hold = MediaFlightHold.None
+        if (fromRest || !carriesProfile) hold = MediaFlightHold.None
         phase = MediaFlightPhase.Opening
         untilInterrupted(run) {
             if (fromRest) {
@@ -191,6 +191,7 @@ class MediaFlight {
             }
             coroutineScope {
                 launch { scrimAlpha.animateTo(1f, specs.scrimIn) }
+                if (hold != MediaFlightHold.None) launch { letGo(specs.spatial) }
                 swing(bow, specs.spatial, bow.velocity)
                 val travel = travel
                 if (travel == null) {
@@ -203,8 +204,9 @@ class MediaFlight {
         // A scrim that a close took over ends without a word: the flight is that close's from then.
         if (run == runs) {
             phase = MediaFlightPhase.Open
-            // No page came to take the still's place: the viewer shows what it has, and no bitmap is kept.
-            if (page == null) still = null
+            // No page came to take the still's place: the viewer shows what it has, and no bitmap is kept. A profile
+            // picture stays, as its page may have to load a long list of photos up to it first.
+            if (page == null && !carriesProfile) still = null
         }
     }
 
@@ -298,11 +300,11 @@ class MediaFlight {
 
     /**
      * Writes where the media is now into [into]; false when there is nothing to follow: no flight, or an end that is
-     * not laid out.
+     * not laid out. An open profile picture whose place is not on the screen still follows the finger.
      */
     internal fun frame(into: MediaFlightFrame): Boolean {
-        val from = bubble()
         val to = viewer()
+        val from = bubble() ?: to?.takeIf { carriesProfile && phase == MediaFlightPhase.Open }?.held(hold)
         val flying = phase != MediaFlightPhase.Idle && from != null && to != null
         if (flying) {
             val held = to.held(hold)

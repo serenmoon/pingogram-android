@@ -30,7 +30,6 @@ import dev.kyralabs.pingogram.core.domain.model.SenderAction
 import dev.kyralabs.pingogram.core.domain.model.Supergroup
 import dev.kyralabs.pingogram.core.domain.model.TextFindings
 import dev.kyralabs.pingogram.core.domain.model.isRichMediaId
-import dev.kyralabs.pingogram.core.domain.model.isViewableImage
 import dev.kyralabs.pingogram.core.domain.repository.AttachmentRepository
 import dev.kyralabs.pingogram.core.domain.repository.AutoDownloadPolicy
 import dev.kyralabs.pingogram.core.domain.repository.BotButtonRepository
@@ -48,6 +47,7 @@ import dev.kyralabs.pingogram.core.domain.repository.GroupRepository
 import dev.kyralabs.pingogram.core.domain.repository.LinkPreviewRepository
 import dev.kyralabs.pingogram.core.domain.repository.MessageActionRepository
 import dev.kyralabs.pingogram.core.domain.repository.MessageRepository
+import dev.kyralabs.pingogram.core.domain.repository.PictureFiles
 import dev.kyralabs.pingogram.core.domain.repository.PollRepository
 import dev.kyralabs.pingogram.core.domain.repository.ScheduledMessageRepository
 import dev.kyralabs.pingogram.core.domain.repository.SearchRepository
@@ -219,7 +219,7 @@ import java.util.concurrent.TimeUnit.SECONDS
  * - **Read** ([MessageViews]): the messages the screen shows ([ChatEvent.MessagesVisible]) go to TDLib as viewed while
  *   the chat is open, which reads them; [Chat.unreadCount], the jump button's badge, follows.
  * - **Times** follow the zone, the language and the 12- or 24-hour setting ([TimePatterns]), checked at every emission.
- *   A group of messages shows its time on its last bubble; a bubble tapped shows its own ([ChatEvent.ToggleTime]).
+ *   A group of messages shows its time on its last bubble; a message's actions say its own.
  * - **Files** ([ChatFiles]): the files of the loaded voice messages, songs and documents are followed through
  *   [FileRepository.observe] into [transfers], on [dispatcher], for as long as they are loaded. Documents
  *   download and cancel on request. Failures go out as [ChatEffect.ShowError] snackbars.
@@ -386,6 +386,7 @@ class ChatViewModel internal constructor(
     private val textFinder: DeviceTextFinder? = null,
     unsent: UnsentAttachments = UnsentAttachments(),
     linkPreviews: LinkPreviewRepository? = null,
+    pictures: PictureFiles = PictureFiles { false },
 ) : ViewModel() {
     @AssistedInject
     constructor(
@@ -434,6 +435,7 @@ class ChatViewModel internal constructor(
         textFinder: DeviceTextFinder,
         unsent: UnsentAttachments,
         linkPreviews: LinkPreviewRepository,
+        pictures: PictureFiles,
         typingStatus: TypingStatusRepository,
         @ApplicationScope applicationScope: CoroutineScope,
         @Assisted("messageId") messageId: Long? = null,
@@ -491,6 +493,7 @@ class ChatViewModel internal constructor(
         textFinder = textFinder,
         unsent = unsent,
         linkPreviews = linkPreviews,
+        pictures = pictures,
     )
 
     /**
@@ -530,9 +533,6 @@ class ChatViewModel internal constructor(
     private val replies = RepliedMessages(chatId, messageRepository, viewModelScope)
 
     private val revealedSpoilers = MutableStateFlow<PersistentSet<Long>>(persistentSetOf())
-
-    /** The messages whose time was tapped to show ([ChatEvent.ToggleTime]). */
-    private val shownTimes = MutableStateFlow<PersistentSet<Long>>(persistentSetOf())
 
     /**
      * Whether the chat is open in TDLib ([ChatEvent.Started]), as it changes: set on the main thread, read where the
@@ -601,6 +601,8 @@ class ChatViewModel internal constructor(
         )
 
     private val files = ChatFiles(fileRepository, viewModelScope) { effectChannel.trySend(ChatEffect.ShowError(it)) }
+
+    private val opening = DocumentOpening(pictures, viewModelScope)
 
     private val autoDownloads = ChatAutoDownloads(fileRepository, files, autoDownloadPolicy.rules, viewModelScope)
 
@@ -833,6 +835,7 @@ class ChatViewModel internal constructor(
                     },
                     onRetractVote = { polls.retract(it) },
                     onStopPoll = { polls.askStop(it) },
+                    sentAt = stateMapper::sentAt,
                 ),
             dispatcher = dispatcher,
         )
@@ -980,14 +983,11 @@ class ChatViewModel internal constructor(
             ::ChatSources,
         )
 
-    /** What was tapped in the bubbles: the messages whose spoilers show, and those whose time shows. */
-    private val tapped: Flow<Pair<Set<Long>, Set<Long>>> = combine(revealedSpoilers, shownTimes, ::Pair)
-
     private val messageSources: Flow<MessageSources> =
-        combine(history, replies.state, tapped, window.state) { history, replies, (spoilers, times), _ ->
+        combine(history, replies.state, revealedSpoilers, window.state) { history, replies, spoilers, _ ->
             // As it is now: the history can come before the state that tells its anchor.
             val load = window.state.value
-            MessageSources(MessageState(load.historyFor(history), replies, spoilers, times), load)
+            MessageSources(MessageState(load.historyFor(history), replies, spoilers), load)
         }
 
     private val people: Flow<ChatPeople> =
@@ -1212,11 +1212,10 @@ class ChatViewModel internal constructor(
             ChatEvent.Retry -> retry()
             ChatEvent.JoinChat -> joining.join()
             is ChatEvent.RevealSpoilers -> revealedSpoilers.update { it.adding(event.messageId) }
-            is ChatEvent.ToggleTime -> shownTimes.update { it.toggling(event.messageId) }
             is ChatEvent.OpenMedia -> uiState.value.mediaToOpen(event.messageId)?.let(effectChannel::trySend)
             is ChatEvent.DownloadFile -> autoDownloads.download(event.fileId, loadedMessages().holding(event.fileId))
             is ChatEvent.CancelDownload -> autoDownloads.cancelDownload(event.fileId)
-            is ChatEvent.OpenFile -> uiState.value.fileToOpen(event, transfers)?.let(effectChannel::trySend)
+            is ChatEvent.OpenFile -> uiState.value.items.openFile(event, transfers, opening, effectChannel::trySend)
             is ChatEvent.OpenLocation -> uiState.value.locationOf(event.messageId)?.let(effectChannel::trySend)
             is ChatEvent.OpenProfile -> effectChannel.trySend(ChatEffect.OpenProfile(event.userId))
             is ChatEvent.OpenChat -> effectChannel.trySend(ChatEffect.OpenChat(event.chatId))
@@ -1271,6 +1270,7 @@ class ChatViewModel internal constructor(
             composer.flush()
             playback.onStopped()
             recorder.onStopped()
+            opening.stop()
             views.setOpen(false)
         }
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1435,28 +1435,6 @@ private fun ChatUiState.locationOf(messageId: Long): ChatEffect.OpenLocation? {
 }
 
 /**
- * The document of the loaded message that [event] names, its file downloaded, as the effect that opens it in another
- * app; null for other messages and for files not on the device. Documents of chats that protect their content open
- * too: Telegram lets them be viewed, only not saved (`has_protected_content`), and Pingogram offers no saving here.
- */
-private fun ChatUiState.fileToOpen(
-    event: ChatEvent.OpenFile,
-    transfers: ChatTransfers,
-): ChatEffect? {
-    val bubble = items.firstOrNull { it is ChatItem.Bubble && it.id == event.messageId } as? ChatItem.Bubble
-    val document = (bubble?.content as? MessageContent.Document)?.document?.takeIf { it.file.id == event.fileId }
-    val path = (transfers.fileStates.value[event.fileId] as? FileState.Downloaded)?.path ?: return null
-    return when {
-        document == null -> null
-
-        // A picture sent as a file opens in the app's own viewer rather than asking for another app.
-        document.isViewableImage -> ChatEffect.OpenMedia(event.messageId)
-
-        else -> ChatEffect.OpenFile(path, document.mimeType.ifBlank { null })
-    }
-}
-
-/**
  * The photo, video or GIF of loaded message [messageId], an album's item too, as the effect that opens it in the media
  * viewer; null for other messages. Video messages stay where they are, and so does self-destructing media, which needs
  * a viewer of its own (a timer once opened, screenshots blocked).
@@ -1485,6 +1463,3 @@ internal fun ChatRepository.chatRef(id: Long): Flow<ChatRef?> =
     chat(id)
         .map { chat -> chat?.let { ChatRef(it.id, it.title, it.photo) } }
         .distinctUntilChanged()
-
-/** This set without [id] if it holds it, else with it. */
-private fun PersistentSet<Long>.toggling(id: Long): PersistentSet<Long> = if (id in this) removing(id) else adding(id)

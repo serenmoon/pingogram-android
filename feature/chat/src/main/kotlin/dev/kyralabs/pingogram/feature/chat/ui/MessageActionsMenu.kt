@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.contextmenu.builder.item
-import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.foundation.verticalScroll
@@ -31,9 +28,8 @@ import androidx.compose.material3.Scrim
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,6 +51,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import dev.kyralabs.pingogram.core.ui.component.rememberSelectionBack
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
+import dev.kyralabs.pingogram.core.ui.text.UiText
+import dev.kyralabs.pingogram.core.ui.text.resolve
 import dev.kyralabs.pingogram.core.ui.theme.predictiveBackScale
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
@@ -109,12 +107,9 @@ internal fun MessageActionsMenu(
     val scope = rememberCoroutineScope()
     val motionScheme = MaterialTheme.motionScheme
     val motion = remember(lift, scope) { MenuMotion(lift, scope, motionScheme) }
-    val overscroll = rememberOverscrollEffect()
-    val window = remember(motion, anchor) { LiftedWindow(anchor.row, overscroll) { motion.move.value } }
-    LaunchedEffect(motion) { motion.open() }
+    val window = rememberLiftedWindow(motion, anchor, lift)
     ReportWindowDrags(window, onEvent)
-    // However the menu leaves (its own close, or the actions closing elsewhere), nothing stays lifted or blurred.
-    DisposableEffect(lift) { onDispose { lift.clear() } }
+    OpenMenu(motion, lift)
     val close: (ChatEvent) -> Unit =
         remember(motion, window) { { event -> motion.close(window) { currentOnEvent(event) } } }
     val back = rememberSelectionBack(enabled = !motion.closing) { close(ChatEvent.DismissMessageActions) }
@@ -157,6 +152,7 @@ internal fun MessageActionsMenu(
             )
             MenuGroups(
                 actions = sheet.actions,
+                sentAt = sheet.sentAt,
                 onAction = { close(it.eventFor(sheet)) },
                 modifier = Modifier.popIn(motion, lift, TransformOrigin(originX, 0f)),
             )
@@ -199,19 +195,10 @@ private fun SelectableText(
     val selection = rememberSelectionState()
     val canQuote = MessageAction.Reply in sheet.actions
     val quoteLabel = stringResource(R.string.quote_action)
-    val currentOnQuote by rememberUpdatedState(onQuote)
     val messageId = sheet.messageId
     val quote =
         if (canQuote) {
-            Modifier.appendTextContextMenuComponents {
-                val selected = selection.selectedTexts.map { it.text }
-                if (selected.any { it.isNotBlank() }) {
-                    item(QuoteMenuKey, quoteLabel, R.drawable.ic_format_quote) {
-                        close()
-                        currentOnQuote(ReplyEvent.Quote(messageId, selected))
-                    }
-                }
-            }
+            Modifier.quotes(selection, quoteLabel) { onQuote(ReplyEvent.Quote(messageId, it)) }
         } else {
             Modifier
         }
@@ -221,9 +208,6 @@ private fun SelectableText(
         content = content,
     )
 }
-
-/** The key of "Quote" in the lifted text's selection menu. */
-private data object QuoteMenuKey
 
 /**
  * The bubble of the open [actions] in [items] where a long press lifted it for the floating menu
@@ -257,6 +241,7 @@ internal fun LiftedBubble(
     val transferStates = transfers.collect()
     val fileState = transferStates.fileState(bubble.content.downloadableFileId)
     val bubblePlayback = playback?.takeIf { it.messageId == bubble.id }?.playback ?: Playback.Stopped
+    val press = resources.lift.anchor?.press
     BubbleRowContent(
         bubble = bubble,
         fileState = fileState,
@@ -266,6 +251,7 @@ internal fun LiftedBubble(
         uploads = transferStates.uploadsOf(bubble),
         isSelected = false,
         modifier = Modifier.fillMaxWidth(),
+        input = remember(press) { BubbleInput(press) },
         privacy = privacy,
     )
 }
@@ -307,16 +293,18 @@ private fun ReactionsBar(
 }
 
 /**
- * The actions as expressive menu groups: the everyday ones, then reporting and deleting in `error`; scrolls where the
- * window has no room for all of them, with a soft edge where it goes on.
+ * The actions as expressive menu groups: the everyday ones under when the message was sent ([sentAt]), then reporting
+ * and deleting in `error`; scrolls where the window has no room for all of them, with a soft edge where it goes on.
  */
 @Composable
 private fun MenuGroups(
     actions: ImmutableList<MessageAction>,
+    sentAt: UiText?,
     onAction: (MessageAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val groups = remember(actions) { actionGroups(actions) }
+    val late = rememberLateActions(actions)
     val scroll = rememberScrollState()
     Column(
         // Room below the last group for its shadow, which the scroll would clip.
@@ -331,12 +319,18 @@ private fun MenuGroups(
     ) {
         groups.forEachIndexed { groupIndex, group ->
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(groupIndex, groups.size)) {
+                if (groupIndex == 0 && sentAt != null) {
+                    MenuDefaults.DropdownMenuGroupLabel(padding = menuLabelPadding()) { Text(sentAt.resolve()) }
+                }
                 group.forEachIndexed { index, action ->
-                    MenuAction(
-                        action,
-                        action.label,
-                        MenuDefaults.itemShape(index, group.size).shape,
-                    ) { onAction(action) }
+                    key(action) {
+                        MenuAction(
+                            action,
+                            action.label,
+                            MenuDefaults.itemShape(index, group.size).shape,
+                            late(action),
+                        ) { onAction(action) }
+                    }
                 }
             }
         }
@@ -349,6 +343,7 @@ private fun MenuAction(
     action: MessageAction,
     @StringRes label: Int,
     shape: Shape,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val error = MaterialTheme.colorScheme.error
@@ -357,7 +352,7 @@ private fun MenuAction(
         text = { Text(stringResource(label)) },
         shape = shape,
         // "message_action_Delete": `benchmark/`'s journeys find the actions by it.
-        modifier = Modifier.fillMaxWidth().testTag("message_action_${action.name}"),
+        modifier = modifier.fillMaxWidth().testTag("message_action_${action.name}"),
         leadingIcon = { Icon(painterResource(action.icon), contentDescription = null) },
         colors =
             if (action.isDestructive) {

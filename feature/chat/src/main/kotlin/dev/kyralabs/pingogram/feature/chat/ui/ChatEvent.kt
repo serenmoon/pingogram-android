@@ -108,14 +108,6 @@ sealed interface ChatEvent {
     ) : ChatEvent
 
     /**
-     * The bubble of message [messageId] was tapped where nothing else takes the tap: its time and state show, or hide
-     * again, where its group shows them on its last bubble only.
-     */
-    data class ToggleTime(
-        val messageId: Long,
-    ) : ChatEvent
-
-    /**
      * The photo, video, GIF or video message [messageId] (an album's item, by its own message) was tapped: a photo,
      * video or GIF opens in the media viewer ([ChatEffect.OpenMedia]). Video messages and self-destructing media do not
      * open there.
@@ -347,6 +339,19 @@ sealed interface ChatEvent {
 
     /** Message [messageId] was long-pressed, or a screen reader asked for its actions: open the actions sheet. */
     data class ShowMessageActions(
+        val messageId: Long,
+    ) : ChatEvent
+
+    /**
+     * Message [messageId] was tapped, which opens its actions unless a second tap follows: ask for what they show, so
+     * that [ShowMessageActions] has it at once. Nothing shows yet.
+     */
+    data class PrepareMessageActions(
+        val messageId: Long,
+    ) : ChatEvent
+
+    /** The tap on message [messageId] opens no actions after all: drops what [PrepareMessageActions] asked for. */
+    data class ForgetMessageActions(
         val messageId: Long,
     ) : ChatEvent
 

@@ -421,6 +421,23 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
   whole pixels, so each kept pixel lands where the whole photo puts it (`WallpaperPhotoDrawnTest`). Before Android 10
   Coil decodes with `BitmapFactory`, which cannot cut after scaling, so the whole photo is decoded. A pattern stays
   whole: an ALPHA_8 mask drawn to cover, about 4.3 MB at 1440 × 3120.
+- A picture zoomed in the media viewer is decoded from its file in regions (`feature:media`'s `region` package):
+  - At rest nothing is decoded but the picture for the page (`viewerDecodeSize`). The file is opened only once the
+    page is zoomed, with `BitmapRegionDecoder`; a GIF, a BMP or a damaged file can't be, and keeps that picture.
+  - The picture is divided into squares of 512 decoded pixels, read at the power of two nearest one decoded pixel a
+    screen pixel, never more than the file has, and only where that is sharper than the picture at rest.
+  - The budget is in bytes, counted as what each bitmap really takes (`allocationByteCount`): 32 MiB for the zoomed
+    picture, 12 MiB on a low-RAM phone, where regions of an opaque picture are decoded in `RGB_565`. A square at the
+    picture's edge is cut off, so a row of a 1080 px wide picture is 1080 × 512: a 1080 × 12000 screenshot at full
+    width in a 1080 × 2340 window is 6 rows of 1.1 MiB, 6.6 MiB at full resolution. Coarser only when what is in
+    view does not fit the budget.
+  - A row is read in one call, two rows where the same squares are missing, then cut into squares; one read at a
+    time, always for the first missing square nearest the middle of the view.
+  - While a finger moves or the zoom springs, nothing new is asked for, and a part that left the view is not started;
+    two frames after the zoom rests, what is in view is. The picture at rest stays under the squares.
+  - The squares belong to the page shown, never to Coil's memory cache. They go when the picture is fitted again, the
+    page is turned, the viewer closes, and with the other picture caches at `TRIM_MEMORY_UI_HIDDEN`.
+  - On a low-RAM phone a picture with regions gets no larger copy of the whole (`LowRamFullSize`'s zoomed size).
 - The media viewer's first and last frames (`docs/audit/performance-review-2026-11.md`, M2): the video player is built
   off the main thread and freed a second after the viewer closes, its bottom bar (caption, toolbar and tooltips)
   composes once the opening transform settled, and the overlay's entry is destroyed (its view models cleared) a frame
@@ -547,6 +564,8 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
 - Blur (reactions sheet, media viewer) via `RenderEffect` on API 31+, tonal scrim below. A blur is drawn again
   whenever what it covers changes: endless animations under one hold still while it shows (`LocalAnimationsPaused`,
   `core:ui`; the conversation behind the floating message menu), stickers and custom emoji on their frame.
+  And whenever its radius does, in new textures as it grows: a blur fades in by its opacity, over the sharp content, at
+  one radius, recording what it covers once (`feature:chat`'s `blurBehindMenu`).
 - Nothing fades in at a start, where nothing was on screen before to fade from: the floating navigation bar, its New
   chat button and the selected tab's icon are in place in the shell's first frame with a tab. Their fades drew three
   offscreen layers (`flush layers`) in every start (`PingogramNavigationBarTest`).
@@ -725,8 +744,8 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
   `ConversationScrollBenchmark`, `OpenChatBenchmark`, `CloseChatBenchmark`, `SendMessageBenchmark`,
   `OpenMediaBenchmark`, `CatchUpBenchmark`, `BookmarksScrollBenchmark`, `CallsAndStoriesBenchmark`,
   `ChatListIdleMemoryBenchmark`, `VideoStickerBenchmark` (frame timing with two video stickers playing, no budget;
-  needs two video stickers as the latest messages in Saved Messages), `MessageMenuScrollBenchmark` (below, no budget);
-  generates Baseline Profiles.
+  needs two video stickers as the latest messages in Saved Messages), `MessageMenuScrollBenchmark` and
+  `MessageMenuOpenBenchmark` (below, no budget); generates Baseline Profiles.
   It drives `:app`'s `foss` flavor in two build types the Baseline Profile plugin adds:
   `benchmarkRelease` (R8 like `release`) for benchmarks and `nonMinifiedRelease` for profile
   generation. Both are non-debuggable and profileable, and are signed with the debug key, so they
@@ -815,6 +834,13 @@ from the first measurement on the owner's phone (`dumpsys meminfo` with one, two
   it at the end. Read it against `ConversationScrollBenchmark`, the same list with no blur; no budget yet. Run it as
   `SendMessageBenchmark` above, with
   `-Pandroid.testInstrumentationRunnerArguments.class=dev.kyralabs.pingogram.benchmark.MessageMenuScrollBenchmark`.
+- `MessageMenuOpenBenchmark` opens and closes the menu of one message, 10 times per compilation mode: the async section
+  `openMessageMenu`, from the tap's release (`feature:chat`'s `bubbleTaps`, so with the wait for a second tap where a
+  double tap does something) to the first frame that shows anything of the menu (`MenuMotion.open`), and the
+  frames both ways. It sends and changes nothing: send the text "Message menu benchmark" to Saved Messages once
+  yourself, and keep it on the first screen. No budget yet. Compare runs with the same double-tap setting. Run it as
+  `SendMessageBenchmark` above, with
+  `-Pandroid.testInstrumentationRunnerArguments.class=dev.kyralabs.pingogram.benchmark.MessageMenuOpenBenchmark`.
 - The photo editor (`docs/adr/0054-photo-editor.md` §6) is measured on a 50-megapixel photo of our own, which
   `tools/benchmark/photo_editor.py` draws (8160 × 6120, about 12 MB), puts on the phone and removes again, also when a
   run fails or is stopped with Ctrl+C. In PowerShell, from the repository, with the phone unlocked:
