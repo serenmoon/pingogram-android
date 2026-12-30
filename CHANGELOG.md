@@ -11,6 +11,9 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
 
 ### Added
 
+- The attach menu has a Video option next to Camera: it opens the camera app to record a video, which joins the
+  preview before it is sent like any other. With eight options the menu's rows now have the same length, four and
+  four, instead of a full row and a short one.
 - The Folder tabs page in Settings starts with a small picture of the chat list that shows what each setting does as
   you change it, with the names and icons of your own folders.
 - When a chat with unread messages takes more than two seconds to load, it shows the newest messages on your phone
@@ -39,6 +42,8 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
   back from the edge of the screen and start a reply by accident.
 - Settings → Chats → "Message menu" lets a message's menu open from the bottom of the screen instead of next to the
   message. The page shows an example of both.
+- The "Message menu" page also lets you choose which actions a message's menu shows, and whether it has the emojis above
+  the message. What you switch off moves to "More" at the end of the menu.
 
 ### Changed
 
@@ -61,6 +66,8 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
   stays in view, also among pinned and scheduled messages.
 - Searching the settings finds every switch and choice by its name, such as "Edit folders button", "Show stories" or
   "Message text size".
+- Animated stickers and emoji on screen together show their pictures at the same moments, so the phone has less to draw
+  while they play.
 
 ### Fixed
 
@@ -83,6 +90,8 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
 - A chat stays where you are when you jump to a message far back and then to another one before the first has loaded.
   Before, the messages of the first jump could still come and take the place of those you were reading.
 - Text can no longer be selected and copied in chats, groups and channels that don't allow saving content.
+- A picture you open while it is still being sent stays sharp on screen once it is sent, instead of being downloaded
+  again, and deleting or forwarding it from there then works.
 - With large text, the search in a chat shows all of "Searching…", "No results" and "Try again", and more of the name of
   the person whose messages you search, on a line of their own above the buttons.
 - The menu of a folder tab you hold opens right below the tab's place, instead of a little to the side.
@@ -93,8 +102,18 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
 - The picture at the top of a profile, group or channel page is sharp. Before, it was a small one scaled up.
 - A picture sent as a file stays sharp when you zoom in, and a long screenshot can be zoomed until its text is easy
   to read: a double tap fills the width. Before, it was blurred at any zoom.
+- A picture sent as a file opens with its thumbnail while the large picture is still being prepared. Before, only a
+  blur showed until then.
+- A picture with a transparent background shows on light checks in full screen, so that dark drawings and text can be
+  seen. Before, the background was black.
+- A photo whose file is damaged says so in full screen, instead of staying blurred or black. One sent as a file can be
+  opened in another app from there.
 - A very long screenshot sent as a file opens in Pingogram's own viewer. Before, a tap on it asked for another app
   when Telegram had made no preview for it.
+- Pingogram no longer closes when you send a photo with damaged details, or when the phone runs out of memory while you
+  zoom into a large picture.
+- Files you share to Pingogram from another app are no longer lost while they are still being sent, on Android 10 and
+  older.
 - In a call, tapping the key's emojis now highlights the whole pill as it grows.
 - In Tamil, the privacy checkup in Settings → Privacy and security no longer squeezes its number and the words after it
   against the edge, and with large text "Not now" stands below "Review" where both don't fit.
@@ -103,6 +122,10 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
 - With large text or in languages with long words, two buttons side by side no longer squeeze each other in more places:
   below a story that is being posted, on the cards above the chat list that offer to restore a backup or ask for
   notifications, and above the requests to join a group or channel.
+- The two buttons below a call's or a voice chat's question for the microphone also stand one above the other where they
+  don't fit side by side.
+- With large text or in languages with long words, the fingerprint button below the passcode is no longer squeezed, and
+  "Unlock" stands above "Forgot passcode?" where they don't fit side by side.
 
 ## [2.9.1] - 2026-12-26
 
