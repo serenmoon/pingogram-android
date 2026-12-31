@@ -886,7 +886,9 @@ Composable ──events──▶ ViewModel ──▶ UseCase / Repository ──
 - **Voice message transcription** (`docs/DESIGN_SYSTEM.md` §6 "Voice message transcription", the owner's board 28): on
   the device only. `core:domain`'s `VoiceTranscriber` (`AndroidVoiceTranscriber`, `core:data`'s `transcription/`, a
   singleton of `DeviceModule`) is Android's own on-device speech recognizer (`SpeechRecognizer.createOnDeviceSpeechRecognizer`,
-  Android 13 and later; `isAvailable` false before, where the Transcribe button is not shown): the message's file is decoded
+  Android 13 and later; `isAvailable` false before, where the Transcribe button is not shown; from Android 17 on, Android
+  tells an app of a recognizer only if its manifest declares `android.speech.RecognitionService` in `<queries>`, as
+  `core:data`'s does): the message's file is decoded
   on the IO dispatcher (`SpeechAudioDecoder`: `MediaExtractor` and `MediaCodec`, Ogg Opus and the AAC of round videos) into
   16-bit mono PCM at 16 kHz (`SpeechPcm`) and written into a pipe the recognizer reads (`RecognizerIntent.EXTRA_AUDIO_SOURCE`,
   a segmented session), so the microphone is never opened. Pingogram bundles no model and sends nothing anywhere; Android
@@ -1264,9 +1266,9 @@ Composable ──events──▶ ViewModel ──▶ UseCase / Repository ──
   chat whose administrators do not take part; a channel's chip is `ChatEvent.OpenChat` → `ChatEffect.OpenChat`, a
   winner's tile `ChatEvent.OpenProfile`. Nothing enters or buys.
 - **Unsupported messages**: `MessageContent.Unsupported` shows `feature:chat`'s `MessageUnsupported`, with "Update
-  Pingogram" (`ChatEvent.OpenUpdatePage` → `ChatEffect.OpenUrl` of the latest GitHub release) unless the build came
-  from an app store: `ChatViewModel` takes `AppInfo` and puts `!isFromAppStore` into `ChatUiState.showsUpdateLink`,
-  which the bubbles read through `BubbleResources`.
+  Pingogram" (`ChatEvent.OpenUpdatePage` → `ChatEffect.OpenUrl` of the latest GitHub release) in a build that holds the
+  in-app updater and that no app store installed: `ChatViewModel` takes `AppInfo` and puts `offersUpdates` into
+  `ChatUiState.showsUpdateLink`, which the bubbles read through `BubbleResources`.
 - **Dates in messages** (td_api.tl `textEntityTypeDateTime`, `TextEntityType.DateTime`): `feature:chat`'s bubble
   mapping words each date for its reader before anything else marks the text (`withReaderDates`, `dates/`):
   `ChatTimeFormatter.dateTimeText` in the reader's zone, language and clock, relative ones through `core:ui`'s
