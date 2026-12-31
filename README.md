@@ -262,6 +262,8 @@ Pingogram needs Android 8.0 or newer and installs alongside other Telegram apps.
 
 - The plain and `-gms` APKs are the same app: one replaces the other and keeps your data.
 - Use `-universal.apk` unless you know your phone's ABI, and check it against `SHA256SUMS.txt`.
+- A Pingogram you downloaded from GitHub yourself updates itself: it looks for a new version once a day and tells you,
+  and downloads it only after a tap. In Settings → About → **Check for updates** you can check by hand or turn that off.
 - AppGallery offers Pingogram in every country it serves except India.
 
 ## Translations
@@ -312,6 +314,8 @@ Pingogram is free and has no ads of its own. If you like it, you can
 [buy me a coffee](https://buymeacoffee.com/kyralabs). It doesn't unlock anything: everyone gets the same app. If you'd
 like to be named here, say so in your message.
 
+<a href="https://buymeacoffee.com/kyralabs"><img src="docs/images/buy-me-a-coffee.png" height="48" alt="Buy me a coffee"></a>
+
 ## Credits
 
 Pingogram is built on the work of others. Thank you:
@@ -329,7 +333,7 @@ Pingogram is built on the work of others. Thank you:
 - [Unicode emoji data](https://www.unicode.org/emoji/), by Unicode, Inc.: Unicode License v3.
 - Every other library the app uses (Kotlin, AndroidX, Jetpack Compose, Media3 and the rest) is listed with its
   license in the app, under Settings → About → Open-source licenses, generated from the app's dependencies.
-- The store badges: see [docs/images/CREDITS.md](docs/images/CREDITS.md).
+- The store badges and the coffee button: see [docs/images/CREDITS.md](docs/images/CREDITS.md).
 - The translators on [Hosted Weblate](https://hosted.weblate.org/engage/pingogram/): odbsalt and Rafael (Brazilian
   Portuguese), Gamerplayhdn (Russian, in progress), and everyone else who helps there.
 

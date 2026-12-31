@@ -11,6 +11,8 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
 
 ### Added
 
+- If you got Pingogram from GitHub, it now tells you when there is a new version, shows what changed, and downloads and
+  installs it in the app. It looks once a day; Settings → About → "Check for updates" checks by hand and turns that off.
 - The attach menu has a Video option next to Camera: it opens the camera app to record a video, which joins the
   preview before it is sent like any other. With eight options the menu's rows now have the same length, four and
   four, instead of a full row and a short one.
@@ -47,6 +49,8 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
 
 ### Changed
 
+- After you sign in, Pingogram asks one thing at a time above your chats: first whether it may notify you, then whether to
+  restore a backup.
 - The folder tabs' settings moved to a page of their own: Settings → Chat folders → Folder tabs.
 - Holding the Privacy screen tile in Quick Settings now opens its page in Settings.
 - A tap on a message now opens its reactions and menu, and the message shows that you pressed it. Holding it still opens
@@ -68,9 +72,12 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
   "Message text size".
 - Animated stickers and emoji on screen together show their pictures at the same moments, so the phone has less to draw
   while they play.
+- New messages rise into the chat together with the ones above them, instead of fading in under them. The bubble above
+  gets narrower smoothly as its time fades out.
 
 ### Fixed
 
+- A message you send no longer flickers when it goes from sending to sent.
 - Swiping back from a conversation now rounds the corners of the shrinking screen.
 - The privacy screen now also hides contacts, places, file names, song titles, voice transcripts, round videos and
   giveaway names. Voice messages and songs can still be played and paused while their words are hidden.
@@ -126,6 +133,7 @@ so keep headings exactly in the form `## [X.Y.Z] - YYYY-MM-DD`.
   don't fit side by side.
 - With large text or in languages with long words, the fingerprint button below the passcode is no longer squeezed, and
   "Unlock" stands above "Forgot passcode?" where they don't fit side by side.
+- The send button no longer blinks as you start typing or send a message.
 
 ## [2.9.1] - 2026-12-26
 
